@@ -28,9 +28,7 @@ jobs:
         run: cargo test --manifest-path crates/epub-core/Cargo.toml
 
       - name: アイコンを生成
-        run: |
-          python3 -m pip install --quiet pillow
-          python3 tools/make-icon.py
+        run: python3 tools/make-icon.py
 
       - name: Tauri CLIを入れる
         run: npm install
