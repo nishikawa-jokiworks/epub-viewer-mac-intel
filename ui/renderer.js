@@ -60,6 +60,13 @@ function spreadActive() {
   return isLandscape();
 }
 
+function reflowSpread() {
+  if (!book || book.fixedLayout) return false;
+  if (spreadMode === 1) return window.innerWidth >= 760;
+  if (spreadMode === 2) return false;
+  return window.innerWidth >= 1000 && window.innerWidth > window.innerHeight * 1.15;
+}
+
 function spreadStart(idx) {
   if (idx <= 0) return 0;
   if (spreadOffset === 0) return idx % 2 === 1 ? idx : idx - 1;
@@ -99,8 +106,11 @@ function updatePageLabel() {
       text = (currentIdx + 1) + ' / ' + count;
     }
   } else {
+    const pageText = reflowSpread() && chapterPage + 1 < chapterPages
+      ? (chapterPage + 1) + '–' + (chapterPage + 2)
+      : String(chapterPage + 1);
     text = (currentIdx + 1) + '/' + count + '章 '
-      + (chapterPage + 1) + '/' + chapterPages + '頁 '
+      + pageText + '/' + chapterPages + '頁 '
       + Math.round(overallProgress() * 100) + '%';
   }
   pageLabel.textContent = text;
@@ -120,7 +130,7 @@ function updateChrome() {
     document.title = book.title + ' — EPUBビューアー';
     $('spreadButton').textContent = spreadMode === 0 ? '見開き:自動'
       : spreadMode === 1 ? '見開き:常時' : '見開き:1ページ';
-    $('spreadButton').hidden = !book.fixedLayout;
+    $('spreadButton').hidden = false;
     $('shiftButton').hidden = !(book.fixedLayout && spreadActive());
     $('fontMinus').hidden = book.fixedLayout;
     $('fontPlus').hidden = book.fixedLayout;
@@ -147,6 +157,14 @@ function resetReaderZoom() {
   readerRow.style.transform = '';
   readerRow.style.transformOrigin = '50% 50%';
 }
+
+function notifySpreadMode() {
+  try {
+    frameLeft.contentWindow.postMessage(
+      { __epubCommand: true, command: 'setSpreadMode', mode: spreadMode }, '*');
+  } catch (e) {}
+}
+frameLeft.addEventListener('load', notifySpreadMode);
 
 function loadInto(frame, idx, frac, anchor, align) {
   const params = new URLSearchParams({
@@ -522,7 +540,8 @@ $('fontPlus').addEventListener('click', () => changeFont(10));
 $('spreadButton').addEventListener('click', () => {
   spreadMode = (spreadMode + 1) % 3;
   window.epubApp.saveSettings({ spreadMode });
-  if (book) showSpine(currentIdx, currentFrac, null);
+  if (book && book.fixedLayout) showSpine(currentIdx, currentFrac, null);
+  else notifySpreadMode();
   updateChrome();
 });
 $('shiftButton').addEventListener('click', () => {
