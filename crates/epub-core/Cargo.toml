@@ -1,0 +1,12 @@
+[package]
+name = "epub-core"
+version = "1.1.0"
+edition = "2021"
+license = "MIT"
+description = "EPUB解析コア（EPUBビューアー Mac版）"
+
+[dependencies]
+flate2 = { version = "1.2", default-features = false, features = ["rust_backend"] }
+regex = "1.13"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
