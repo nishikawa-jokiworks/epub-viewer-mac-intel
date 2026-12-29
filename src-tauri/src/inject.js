@@ -12,6 +12,10 @@
   var swipedAt = 0;
   var laidOut = false;
   var zoom = 1, panX = 0, panY = 0;
+  var spreadMode = 0; // 0:自動(横長) 1:常に見開き 2:常に1ページ（アプリ側から通知）
+  var pagesPerView = 1;
+  var currentContentWidth = 0;
+  var basePadX = 18;
   var pinchDist0 = 0, pinchZoom0 = 1, panLast = null, zoomMovedAt = 0, lastTapAt = 0;
   var zoomCenterX = 0, zoomCenterY = 0;
   function applyZoom() {
@@ -36,13 +40,24 @@
     var b = bridge();
     if (!b) return;
     var frac = pages <= 1 ? 0 : page / (pages - 1);
-    var chapterProgress = pages <= 1 ? 1 : (page + 1) / pages;
+    var chapterProgress = pages <= 1 ? 1 : Math.min(page + pagesPerView, pages) / pages;
     try { b.pageInfo(cfg.gen || 0, cfg.idx || 0, page, pages, Math.round(frac * 1000), Math.round(chapterProgress * 1000)); } catch (e) {}
   }
   function applyTransform() {
     if (!wrap) return;
     if (cfg.mode === 'fixed') return;
     var offset = pageOffsets[Math.min(page, pageOffsets.length - 1)] || 0;
+    if (clip) {
+      var extra = 0;
+      if (pagesPerView === 2 && page + 2 < pageOffsets.length) {
+        // 見開き2ページ分の実幅に表示範囲を合わせ、端の行が半分見えるのを防ぐ
+        var span = pageOffsets[page + 2] - offset;
+        if (span > currentContentWidth) offset += span - currentContentWidth;
+        else extra = currentContentWidth - span;
+      }
+      clip.style.left = (basePadX + extra / 2) + 'px';
+      clip.style.right = (basePadX + extra / 2) + 'px';
+    }
     var x = rtlFlow ? offset : -offset;
     wrap.style.transform = 'translateX(' + x + 'px)';
   }
@@ -56,8 +71,9 @@
     return true;
   }
   function step(delta) {
-    // delta: +1 = 次へ, -1 = 前へ
-    var target = page + delta;
+    // delta: +1 = 次へ, -1 = 前へ（見開きでは2ページ分進む）
+    var target = page + delta * pagesPerView;
+    if (target < 0 && page > 0) { goTo(0); return true; }
     if (target >= 0 && target < pages) { goTo(target); return true; }
     var b = bridge();
     if (b) {
@@ -90,7 +106,7 @@
     return { left: left, right: right, width: right - left };
   }
 
-  function computePageOffsets(extent, vw, padX) {
+  function computePageOffsets(extent, pageWidth) {
     // 行の切れ目に合わせてページ送り量を決める（行が欠けたり飛んだりしないように）
     var lines = [];
     try {
@@ -107,7 +123,7 @@
     if (!lines.length) return [0];
     lines.sort(function (a, b) { return a.dist - b.dist; });
     var offsets = [0];
-    var windowEnd = vw - padX * 2;
+    var windowEnd = pageWidth;
     var guard = 0;
     while (guard++ < 10000) {
       var next = null;
@@ -115,8 +131,8 @@
         if (lines[j].dist + lines[j].width > windowEnd + 2 &&
             lines[j].dist > offsets[offsets.length - 1] + 2) {
           // 大きな挿絵が少しだけはみ出す場合は、次ページで繰り返さず先へ進む
-          if (lines[j].width > (vw - padX * 2) * 0.5 &&
-              lines[j].dist + lines[j].width <= windowEnd + (vw - padX * 2) * 0.2) {
+          if (lines[j].width > pageWidth * 0.5 &&
+              lines[j].dist + lines[j].width <= windowEnd + pageWidth * 0.2) {
             continue;
           }
           next = lines[j].dist;
@@ -125,7 +141,7 @@
       }
       if (next == null) break;
       offsets.push(next);
-      windowEnd = next + vw - padX * 2;
+      windowEnd = next + pageWidth;
     }
     return offsets;
   }
@@ -160,9 +176,17 @@
       return;
     }
 
+    // 横長のウインドウでは小説（リフロー）も見開きにする
+    var spread = spreadMode === 1 ? vw >= 760
+      : spreadMode === 2 ? false
+      : (vw >= 1000 && vw > vh * 1.15);
+    pagesPerView = spread ? 2 : 1;
     // 横画面・広い画面では本文幅を抑えて中央寄せにする
-    var contentWidth = Math.min(vw - 36, 680);
+    var contentWidth = Math.min(vw - 36, spread ? 1360 : 680);
+    var pageWidth = spread ? (contentWidth - 36) / 2 : contentWidth;
+    currentContentWidth = contentWidth;
     var padX = Math.max(18, Math.round((vw - contentWidth) / 2));
+    basePadX = padX;
     if (clip) { clip.style.left = padX + 'px'; clip.style.right = padX + 'px'; }
     var padTop = 56;
     var padBottom = 44;
@@ -176,13 +200,13 @@
       wrap.style.columnGap = '36px';
       wrap.style.columnFill = 'auto';
       wrap.style.width = 'max-content';
-      wrap.style.minWidth = (vw - padX * 2) + 'px';
+      wrap.style.minWidth = contentWidth + 'px';
     } else {
-      wrap.style.columnWidth = (vw - padX * 2) + 'px';
+      wrap.style.columnWidth = pageWidth + 'px';
       wrap.style.columnGap = '36px';
       wrap.style.columnFill = 'auto';
-      wrap.style.width = (vw - padX * 2) + 'px';
-      wrap.style.minWidth = (vw - padX * 2) + 'px';
+      wrap.style.width = contentWidth + 'px';
+      wrap.style.minWidth = contentWidth + 'px';
     }
     if (rtlFlow) {
       wrap.style.right = '0';
@@ -194,7 +218,7 @@
     // レイアウト確定後に、実際に文字・画像がある範囲を測る
     var extent = contentExtent();
     var contentW = extent.width;
-    pageOffsets = computePageOffsets(extent, vw, padX);
+    pageOffsets = computePageOffsets(extent, pageWidth);
     pages = pageOffsets.length;
 
     if (!laidOut) {
@@ -220,6 +244,7 @@
       page = Math.round(preserveFraction * (pages - 1));
     }
     page = Math.max(0, Math.min(pages - 1, page));
+    if (pagesPerView === 2) page -= page % 2;
     laidOut = true;
     applyTransform();
     report();
@@ -410,6 +435,15 @@
       e.preventDefault();
       if (zoom > 1) resetZoom();
     }, false);
+
+    window.addEventListener('message', function (e) {
+      var d = e.data;
+      if (!d || !d.__epubCommand || d.command !== 'setSpreadMode') return;
+      if (spreadMode === d.mode) return;
+      spreadMode = d.mode;
+      var f = pages <= 1 ? 0 : page / (pages - 1);
+      measureAndLayout(f);
+    });
 
     document.addEventListener('keydown', function (e) {
       if (e.metaKey || e.ctrlKey || e.altKey) return;
