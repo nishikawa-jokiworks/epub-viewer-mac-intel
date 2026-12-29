@@ -1,0 +1,46 @@
+name: Build Mac DMG
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    tags:
+      - "v*"
+
+jobs:
+  build-intel-dmg:
+    runs-on: macos-15-intel
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Rustを入れる
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-apple-darwin
+
+      - name: Nodeを入れる
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: epub-coreのテスト
+        run: cargo test --manifest-path crates/epub-core/Cargo.toml
+
+      - name: アイコンを生成
+        run: |
+          python3 -m pip install --quiet pillow
+          python3 tools/make-icon.py
+
+      - name: Tauri CLIを入れる
+        run: npm install
+
+      - name: Intel Mac用DMGをビルド
+        run: npx tauri build --target x86_64-apple-darwin --bundles dmg
+
+      - name: 成果物を保存
+        uses: actions/upload-artifact@v4
+        with:
+          name: epub-viewer-mac-intel-dmg
+          path: src-tauri/target/x86_64-apple-darwin/release/bundle/dmg/*.dmg
+          if-no-files-found: error
