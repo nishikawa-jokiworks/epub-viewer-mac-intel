@@ -2,11 +2,6 @@ name: Build Mac DMG
 
 on:
   workflow_dispatch:
-  push:
-    branches:
-      - main
-    tags:
-      - "v*"
 
 jobs:
   build-intel-dmg:
