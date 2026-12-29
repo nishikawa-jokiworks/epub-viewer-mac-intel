@@ -1,0 +1,1 @@
+{"description":"EPUBビューアー Mac版（Tauri / Rust）","devDependencies":{"@tauri-apps/cli":"^2"},"name":"epub-viewer-mac-tauri","private":true,"scripts":{"build":"tauri build","dev":"tauri dev","tauri":"tauri","test":"cargo test --manifest-path crates/epub-core/Cargo.toml"},"version":"1.1.0"}
